@@ -23,16 +23,17 @@ configure() {
 
   echo "Xert2Intervals configuration"
   echo "----------------------------"
-  read -rp "Xert email: " xert_user
-  read -rsp "Xert password: " xert_pass
+  echo "Xert API key: create one in Xert > Integrations > My App (the secret is shown once)."
+  read -rp "Xert client key (xk_...): " xert_client_key
+  read -rsp "Xert client secret (xs_...): " xert_client_secret
   echo
   read -rp "Intervals.icu Athlete ID: " intervals_athlete_id
   read -rsp "Intervals.icu API key: " intervals_api_key
   echo
 
   cat > "$CONFIG_FILE" <<CONF
-XERT_USER="$xert_user"
-XERT_PASS="$xert_pass"
+XERT_CLIENT_KEY="$xert_client_key"
+XERT_CLIENT_SECRET="$xert_client_secret"
 INTERVALS_ATHLETE_ID="$intervals_athlete_id"
 INTERVALS_API_KEY="$intervals_api_key"
 CONF
@@ -49,13 +50,20 @@ sync_ftp() {
 
   source "$CONFIG_FILE"
 
-  # Get OAuth token from Xert
+  echo "--- $(date '+%Y-%m-%d %H:%M:%S')"
+
+  if [[ -z "${XERT_CLIENT_KEY:-}" || -z "${XERT_CLIENT_SECRET:-}" ]]; then
+    echo "Error: XERT_CLIENT_KEY / XERT_CLIENT_SECRET missing from $CONFIG_FILE." >&2
+    echo "Create a key in Xert > Integrations > My App, then run: xert2intervals --configure" >&2
+    exit 1
+  fi
+
+  # Get OAuth token from Xert with the account's own API key.
+  # (The shared xert_public client returns only demo data since 19 Oct 2026.)
   echo "Authenticating with Xert..."
-  token_response=$(curl -s --show-error -u xert_public:xert_public \
+  token_response=$(curl -s --show-error -u "${XERT_CLIENT_KEY}:${XERT_CLIENT_SECRET}" \
     -X POST "https://www.xertonline.com/oauth/token" \
-    -d "grant_type=password" \
-    -d "username=${XERT_USER}" \
-    -d "password=${XERT_PASS}") || {
+    -d "grant_type=client_credentials") || {
     echo "Error: Xert auth request failed" >&2
     exit 1
   }
@@ -73,6 +81,11 @@ sync_ftp() {
     echo "Error: Failed to fetch Xert training info" >&2
     exit 1
   }
+
+  if [[ "$(echo "$training_info" | jq -r '.signature.ftp // empty')" == "" ]]; then
+    echo "Error: Xert returned no fitness signature. Response: ${training_info}" >&2
+    exit 1
+  fi
 
   tp=$(echo "$training_info" | jq '.signature.ftp | round')
   hie=$(echo "$training_info" | jq '.signature.hie')

@@ -23,7 +23,7 @@ Syncs your Xert fitness signature to intervals.icu.
 
 You'll be prompted for:
 
-- **Xert email and password** — Xert only supports OAuth password grant, no API keys
+- **Xert client key and secret** — create them in Xert under Integrations > My App (the secret is shown only once). The old email + password login via the shared `xert_public` client returns only demo data since 19 Oct 2026
 - **Intervals.icu Athlete ID** — found in Settings (e.g. `i12345`)
 - **Intervals.icu API key** — generate one in Settings > Developer Settings
 
